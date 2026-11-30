@@ -28,7 +28,8 @@
 | 版本 | 适用系统 | 内核基线 | 厂商模块 | 下载 |
 |---|---|---|---|---|
 | **v2.0.0（Android 16 最新）** | 星云OS 2.0.8（**Android 16**） | 6.1.145 | 429 个 | [Release v2.0.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/v2.0.0) |
-| **evo-v1.0（Evolution X 17 最新）** | Evolution X 17.0（**Android 17**） | 6.1.173 | 389 个 | [Release evo-v1.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/evo-v1.0) |
+| **evo-v2.0（Evolution X 17 最新）** | Evolution X 17.0（**Android 17**） | 6.1.173 | 389 个 | [Release evo-v2.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/evo-v2.0) |
+| evo-v1.0（Evolution X 17 旧版） | Evolution X 17.0（**Android 17**） | 6.1.173 | 389 个 | [Release evo-v1.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/evo-v1.0) |
 | **v1.4.0（Android 14 最新）** | MyOS 14.5.6MR2（**Android 14**） | 6.1.68 | 434 个 | [Release v1.4.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/v1.4.0) |
 | v1.3.0（旧版） | MyOS 14.5.6MR2（**Android 14**） | 6.1.68 | 434 个 | [Release v1.3.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/v1.3.0) |
 | v1.0（旧版，已被 v1.3.0 取代） | MyOS 14.5.6MR2（**Android 14**） | 6.1.68 | 434 个 | [Release v1.0](https://github.com/HANPU5838/Nubia-Z60-Ultra-Droidspaces-Kernel/releases/tag/v1.0) |
