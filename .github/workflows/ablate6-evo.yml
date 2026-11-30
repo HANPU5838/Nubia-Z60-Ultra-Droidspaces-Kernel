@@ -89,13 +89,13 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/ksymtab_crc.py" vmlinux > "$GITHUB_WORKSPACE/evo-${{ matrix.group }}-symvers.txt"
       - name: Gates
         run: |
-          python3 scripts/evo_crc_check.py evo-v2-symvers.txt
-          python3 scripts/evo_dup_check.py evo-v2-symvers.txt
+          python3 scripts/evo_crc_check.py evo-${{ matrix.group }}-symvers.txt
+          python3 scripts/evo_dup_check.py evo-${{ matrix.group }}-symvers.txt
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: evo-${{ matrix.group }}
           path: |
-            evo-v2-symvers.txt
-            evo-v2-Image.img
+            evo-${{ matrix.group }}-symvers.txt
+            evo-${{ matrix.group }}-Image.img
           retention-days: 30
