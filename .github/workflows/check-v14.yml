@@ -1,0 +1,45 @@
+name: check-a14-v14-config
+
+on:
+  push:
+    tags: [ 'check*' ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev python3
+      - name: Install clang
+        run: |
+          mkdir -p $HOME/clang
+          curl -L --retry 3 -o clang.tar.gz "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/android-14.0.0_r1/clang-r487747c.tar.gz"
+          tar xzf clang.tar.gz -C $HOME/clang
+          echo "LLVM_BIN=$HOME/clang/bin" >> $GITHUB_ENV
+      - name: Generate v14 config and report
+        run: |
+          export PATH="$LLVM_BIN:$PATH"
+          export LLVM=1
+          mkdir -p work/ack
+          curl -L --retry 3 -o work/ack.tar.gz "https://android.googlesource.com/kernel/common/+archive/716498f88d0f.tar.gz"
+          tar xzf work/ack.tar.gz -C work/ack
+          cd work/ack
+          echo -n "" > .scmversion
+          cp "$GITHUB_WORKSPACE/legacy/nx721j-a14-stock.config" .config
+          cat "$GITHUB_WORKSPACE/config.fragment.v14" >> .config
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig >/dev/null 2>&1
+          cp .config "$GITHUB_WORKSPACE/v14.config"
+          echo "=== requested options: actual values ==="
+          for o in CONFIG_HZ CONFIG_HZ_300 CONFIG_BRIDGE_NF_EBTABLES CONFIG_BRIDGE_EBT_T_FILTER CONFIG_MII CONFIG_USB_RTL8152 CONFIG_USB_NET_AX8817X CONFIG_USB_NET_SMSC95XX CONFIG_BT CONFIG_BT_HCIBTUSB CONFIG_BT_HCIUART CONFIG_NETFILTER_XT_MATCH_HASHLIMIT CONFIG_NETFILTER_XT_MATCH_IPRANGE CONFIG_NETFILTER_XT_MATCH_TCPMSS CONFIG_USB_SERIAL CONFIG_USB_SERIAL_OPTION CONFIG_USB_SERIAL_WWAN CONFIG_USB_SERIAL_SIERRA CONFIG_NTFS3_FS CONFIG_ISO9660_FS CONFIG_UDF_FS CONFIG_SQUASHFS CONFIG_CIFS; do
+            line=$(grep -E "^$o=|^# $o is not set" .config | head -1)
+            printf '  %-42s %s\n' "$o" "$line"
+          done
+      - name: Upload config
+        uses: actions/upload-artifact@v4
+        with:
+          name: v14-config
+          path: v14.config
