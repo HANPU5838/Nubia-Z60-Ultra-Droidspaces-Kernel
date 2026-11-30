@@ -60,5 +60,5 @@ CONFIG_USBNET=y
 CONFIG_PPP=y
 CONFIG_PPP_ASYNC=y
 
-# perf: autogroup scheduling (desktop-like responsiveness)
+# perf: autogroup
 CONFIG_SCHED_AUTOGROUP=y

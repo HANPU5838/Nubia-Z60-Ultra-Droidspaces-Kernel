@@ -60,6 +60,6 @@ CONFIG_USBNET=y
 CONFIG_PPP=y
 CONFIG_PPP_ASYNC=y
 
-# perf: 300 Hz tick (smoother scheduling at a small power cost)
+# perf: 300 Hz
 # CONFIG_HZ_250 is not set
 CONFIG_HZ_300=y

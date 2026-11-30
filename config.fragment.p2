@@ -60,5 +60,5 @@ CONFIG_USBNET=y
 CONFIG_PPP=y
 CONFIG_PPP_ASYNC=y
 
-# perf: KSM (memory dedup for many apps)
+# perf: KSM
 CONFIG_KSM=y
