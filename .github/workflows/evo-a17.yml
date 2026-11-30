@@ -52,8 +52,9 @@ jobs:
         run: |
           cd ack
           export PATH="$LLVM_BIN:$PATH"
-          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= Image
-          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= modules
+          export KCFLAGS="-I$(pwd)/kernel/sched/walt -I$(pwd)/drivers/dma/qcom"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= KCFLAGS="$KCFLAGS" Image
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= KCFLAGS="$KCFLAGS" modules
           cp Module.symvers "$GITHUB_WORKSPACE/evo-symvers.txt"
           cp arch/arm64/boot/Image "$GITHUB_WORKSPACE/evo-Image.img"
       - name: Upload
