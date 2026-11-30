@@ -2,7 +2,7 @@ name: build-a14-v14-final
 
 on:
   push:
-    tags: [ 'final3*' ]
+    tags: [ 'final4*', 'final5*', 'final6*' ]
 
 jobs:
   build:

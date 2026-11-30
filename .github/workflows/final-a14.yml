@@ -2,7 +2,7 @@ name: build-a14-v13-final
 
 on:
   push:
-    tags: [ 'final*' ]
+    tags: [ 'v13final*' ]   # v1.3 archive workflow only
 
 jobs:
   build:
