@@ -85,12 +85,12 @@ jobs:
       - name: Gates
         run: |
           python3 scripts/evo_crc_check.py evo-v2-symvers.txt
-          python3 scripts/evo_dup_check.py evo-r4b-symvers.txt
+          python3 scripts/evo_dup_check.py evo-v2-symvers.txt
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: evo-v2
           path: |
-            evo-r4b-symvers.txt
+            evo-v2-symvers.txt
             evo-v2-Image.img
           retention-days: 30
