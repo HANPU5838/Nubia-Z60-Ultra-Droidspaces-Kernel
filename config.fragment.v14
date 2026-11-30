@@ -97,13 +97,17 @@ CONFIG_BRIDGE_EBT_LOG=y
 CONFIG_BRIDGE_EBT_NFLOG=y
 
 # ---------------- kali: USB ethernet adapters ----------------
+# MII must be built-in, otherwise Kconfig clamps every USB net driver to =m
+CONFIG_MII=y
 CONFIG_USB_RTL8152=y
 CONFIG_USB_NET_AX8817X=y
 CONFIG_USB_NET_SMSC95XX=y
 CONFIG_USB_NET_CDC_NCM=y
 
 # ---------------- kali: Bluetooth core built-in ----------------
+# BT must be built-in, otherwise HCI drivers are clamped to =m
 CONFIG_BT=y
+CONFIG_BT_HCIUART_SERDEV=y
 CONFIG_BT_HCIBTUSB=y
 CONFIG_BT_HCIUART=y
 
