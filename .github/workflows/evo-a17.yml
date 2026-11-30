@@ -27,6 +27,15 @@ jobs:
       - name: Clone Evolution X kernel (cnb / 6.1.173)
         run: |
           git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git ack
+      - name: Host-tool compat (glibc 2.38 + libbpf)
+        run: |
+          cd ack
+          if grep -q "next_path = strchr(s, ':');" tools/lib/bpf/libbpf.c 2>/dev/null; then
+            sed -i "s|next_path = strchr(s, ':');|next_path = (char *)strchr(s, ':');|" tools/lib/bpf/libbpf.c
+          fi
+          if grep -q 'override CFLAGS += -Werror -Wall' tools/lib/bpf/Makefile 2>/dev/null; then
+            sed -i 's|override CFLAGS += -Werror -Wall|override CFLAGS += -Wall|' tools/lib/bpf/Makefile
+          fi
       - name: Configure
         run: |
           cd ack
