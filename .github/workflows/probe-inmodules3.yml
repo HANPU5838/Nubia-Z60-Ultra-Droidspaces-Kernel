@@ -50,12 +50,17 @@ jobs:
           set -e
           K=$GITHUB_WORKSPACE/w/kernel
           # walt: <walt.h> needs -I kernel/sched/walt
-          for d in kernel/sched/walt drivers/dma/qcom drivers/clk/qcom drivers/soc/qcom drivers/soc/qcom/dcvs drivers/regulator drivers/mailbox drivers/interconnect/qcom drivers/thermal drivers/rpmsg drivers/cpufreq drivers/pci/controller/dwc drivers/net/ethernet/stmicro drivers/usb/dwc3; do
-            if [ -f "$K/$d/Makefile" ]; then
-              printf '\nccflags-y += -I$(src)\n' >> "$K/$d/Makefile"
-              echo "patched $d"
+          # generic: every directory that ships a trace*.h needs -I$(src)
+          count=0
+          while IFS= read -r h; do
+            d=$(dirname "$h")
+            mf="$K/$d/Makefile"
+            if [ -f "$mf" ] && ! grep -q '\-I$(src)' "$mf"; then
+              printf '\nccflags-y += -I$(src)\n' >> "$mf"
+              count=$((count+1))
             fi
-          done
+          done < <(find "$K" -name 'trace*.h' -not -path '*/include/trace/*' -not -path '*/scripts/*' -not -path '*/tools/*')
+          echo "generic trace include patched: $count dirs"
           grep -n 'ccflags-y' $K/kernel/sched/walt/Makefile | tail -1
           grep -n 'ccflags-y' $K/drivers/dma/qcom/Makefile | tail -1
           echo "patched clk/qcom + dcvs"
