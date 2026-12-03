@@ -46,6 +46,8 @@ jobs:
           set +e
           W=$GITHUB_WORKSPACE/ws
           cd $W
+          echo "7.4.1" > .bazelversion
+          echo "bazel version pinned: $(cat .bazelversion)"
           timeout 5400 bazel --bazelrc=build/kernel/kleaf/common.bazelrc build //msm-kernel:pineapple_dist > $GITHUB_WORKSPACE/kleaf.log 2>&1
           rc=$?
           echo "bazel rc=$rc"
