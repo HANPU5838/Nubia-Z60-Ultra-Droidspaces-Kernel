@@ -25,6 +25,7 @@ jobs:
           mkdir -p $W/build $W/external $W/vendor
           git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/msm-kernel
           git clone --depth 1 --single-branch -b android-gs-bluejay-6.1-android16 https://android.googlesource.com/kernel/build $W/build/kernel
+          git clone --depth 1 https://android.googlesource.com/platform/build/bazel_common_rules $W/build/bazel_common_rules
           git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/vendor-src
           cp -r $W/vendor-src/qcom $W/vendor/qcom && rm -rf $W/vendor-src
           git clone --depth 1 https://android.googlesource.com/platform/external/dtc $W/external/dtc
