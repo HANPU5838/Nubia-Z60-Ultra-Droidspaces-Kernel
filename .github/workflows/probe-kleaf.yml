@@ -26,6 +26,9 @@ jobs:
           git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/msm-kernel
           git clone --depth 1 --single-branch -b android-gs-bluejay-6.1-android16 https://android.googlesource.com/kernel/build $W/build/kernel
           git clone --depth 1 --single-branch -b android14-release https://android.googlesource.com/platform/build/bazel_common_rules $W/build/bazel_common_rules
+          mkdir -p $W/prebuilts/clang/host
+          git clone --depth 1 --filter=blob:none --sparse -b android14-release https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 $W/prebuilts/clang/host/linux-x86
+          ( cd $W/prebuilts/clang/host/linux-x86 && git sparse-checkout set kleaf )
           git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/vendor-src
           cp -r $W/vendor-src/qcom $W/vendor/qcom && rm -rf $W/vendor-src
           git clone --depth 1 https://android.googlesource.com/platform/external/dtc $W/external/dtc
