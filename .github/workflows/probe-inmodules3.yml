@@ -50,11 +50,10 @@ jobs:
           set -e
           K=$GITHUB_WORKSPACE/w/kernel
           # walt: <walt.h> needs -I kernel/sched/walt
-          printf '\nccflags-y += -I$(srctree)/kernel/sched/walt\n' >> $K/kernel/sched/walt/Makefile
-          # qcom dma: define_trace needs the driver dir
-          printf '\nccflags-y += -I$(srctree)/drivers/dma/qcom\n' >> $K/drivers/dma/qcom/Makefile
-          printf '\nccflags-y += -I$(srctree)/drivers/clk/qcom\n' >> $K/drivers/clk/qcom/Makefile
-          printf '\nccflags-y += -I$(srctree)/drivers/soc/qcom/dcvs\n' >> $K/drivers/soc/qcom/dcvs/Makefile
+          printf '\nccflags-y += -I$(src)\n' >> $K/kernel/sched/walt/Makefile
+          printf '\nccflags-y += -I$(src)\n' >> $K/drivers/dma/qcom/Makefile
+          printf '\nccflags-y += -I$(src)\n' >> $K/drivers/clk/qcom/Makefile
+          printf '\nccflags-y += -I$(src)\n' >> $K/drivers/soc/qcom/dcvs/Makefile
           grep -n 'ccflags-y' $K/kernel/sched/walt/Makefile | tail -1
           grep -n 'ccflags-y' $K/drivers/dma/qcom/Makefile | tail -1
           echo "patched clk/qcom + dcvs"
