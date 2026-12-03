@@ -61,7 +61,8 @@ def main():
             if (i + 1) * 4 > len(c):
                 continue
             crcval = struct.unpack_from("<I", c, i * 4)[0]
-            print(f"0x{crcval:08x}\t{nm}\tvmlinux\tEXPORT_SYMBOL")
+            export = "EXPORT_SYMBOL_GPL" if tab == "__ksymtab_gpl" else "EXPORT_SYMBOL"
+            print(f"0x{crcval:08x}\t{nm}\tvmlinux\t{export}\t")
             total += 1
     print(f"# extracted {total} symbols", file=sys.stderr)
     return 0
