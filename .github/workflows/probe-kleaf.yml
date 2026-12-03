@@ -34,9 +34,13 @@ jobs:
           ls $W/build/kernel/kleaf/bazel.sh
       - name: Install bazelisk
         run: |
-          wget -q https://github.com/bazelbuild/bazelisk/releases/download/v1.19.0/bazelisk-linux-amd64 -O /usr/local/bin/bazel
-          chmod +x /usr/local/bin/bazel
-          bazel --version || true
+          mkdir -p $HOME/bin
+          for v in v1.19.0 v1.20.0 v1.22.1; do
+            if wget -q "https://github.com/bazelbuild/bazelisk/releases/download/$v/bazelisk-linux-amd64" -O $HOME/bin/bazel; then break; fi
+          done
+          chmod +x $HOME/bin/bazel
+          echo "$HOME/bin" >> $GITHUB_PATH
+          $HOME/bin/bazel --version || true
       - name: Try kleaf build
         run: |
           set +e
