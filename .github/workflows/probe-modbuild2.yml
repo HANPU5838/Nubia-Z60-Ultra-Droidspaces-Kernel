@@ -1,0 +1,92 @@
+name: probe-modbuild2
+
+on:
+  push:
+    tags: [ 'probe2*' ]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+      - name: Deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev cpio lz4 zstd dwarves python3 kmod zip unzip xz-utils git
+      - name: Clang
+        run: |
+          mkdir -p $HOME/clang
+          for i in 1 2 3; do
+            curl -L --retry 5 --retry-delay 5 -o clang.tar.gz "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/android-14.0.0_r1/clang-r487747c.tar.gz" && break || sleep 10
+          done
+          tar xzf clang.tar.gz -C $HOME/clang
+          echo "LLVM_BIN=$HOME/clang/bin" >> $GITHUB_ENV
+      - name: Clone + layout
+        run: |
+          set -e
+          W=$GITHUB_WORKSPACE/w
+          mkdir -p $W/kernel_platform $W/vendor
+          git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/kernel_platform/common
+          git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/vendor-src
+          cp -r $W/vendor-src/qcom $W/vendor/qcom
+          rm -rf $W/vendor-src
+          ls $W/kernel_platform/common/Makefile $W/vendor/qcom/opensource | head
+      - name: Host-tool compat
+        run: |
+          cd $GITHUB_WORKSPACE/w/kernel_platform/common
+          if grep -q "next_path = strchr(s, ':');" tools/lib/bpf/libbpf.c 2>/dev/null; then
+            sed -i "s|next_path = strchr(s, ':');|next_path = (char *)strchr(s, ':');|" tools/lib/bpf/libbpf.c
+          fi
+          if grep -q 'override CFLAGS += -Werror -Wall' tools/lib/bpf/Makefile 2>/dev/null; then
+            sed -i 's|override CFLAGS += -Werror -Wall|override CFLAGS += -Wall|' tools/lib/bpf/Makefile
+          fi
+      - name: Build kernel
+        run: |
+          set -e
+          cd $GITHUB_WORKSPACE/w/kernel_platform/common
+          echo -n "" > .scmversion
+          export PATH="$LLVM_BIN:$PATH"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= gki_defconfig
+          scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/vendor/pineapple_GKI.config arch/arm64/configs/oem/pineapple_diff.config
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= Image
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= modules_prepare
+          python3 $GITHUB_WORKSPACE/scripts/ksymtab_crc.py vmlinux > $GITHUB_WORKSPACE/Module.symvers
+          wc -l $GITHUB_WORKSPACE/Module.symvers
+      - name: Build ALL ext modules
+        run: |
+          set +e
+          W=$GITHUB_WORKSPACE/w
+          export PATH="$LLVM_BIN:$PATH"
+          export ROOT_DIR=$W TOP=$W
+          export KERNEL_SRC=$W/kernel_platform/common
+          export TARGET_BOARD_PLATFORM=pineapple
+          export KBUILD_EXTRA_SYMBOLS=$GITHUB_WORKSPACE/Module.symvers
+          export ARCH=arm64 LLVM=1 LOCALVERSION=
+          OUT=$GITHUB_WORKSPACE/modresults
+          mkdir -p $OUT
+          MODLIST="qcom/opensource/mmrm-driver qcom/opensource/mm-drivers/hw_fence qcom/opensource/mm-drivers/msm_ext_display qcom/opensource/mm-drivers/sync_fence qcom/opensource/securemsm-kernel qcom/opensource/audio-kernel qcom/opensource/synx-kernel qcom/opensource/camera-kernel qcom/opensource/datarmnet-ext/mem qcom/opensource/dataipa/drivers/platform/msm qcom/opensource/datarmnet/core qcom/opensource/datarmnet-ext/aps qcom/opensource/datarmnet-ext/offload qcom/opensource/datarmnet-ext/shs qcom/opensource/datarmnet-ext/perf qcom/opensource/datarmnet-ext/perf_tether qcom/opensource/datarmnet-ext/sch qcom/opensource/datarmnet-ext/wlan qcom/opensource/display-drivers/msm qcom/opensource/dsp-kernel qcom/opensource/eva-kernel qcom/opensource/video-driver qcom/opensource/graphics-kernel qcom/opensource/wlan/platform qcom/opensource/wlan/qcacld-3.0/.kiwi_v2 qcom/opensource/bt-kernel qcom/opensource/spu-kernel qcom/opensource/mm-sys-kernel/ubwcp"
+          echo "module,result,ko" > $OUT/summary.csv
+          for m in $MODLIST; do
+            md=$W/vendor/$m
+            name=$(echo $m | tr '/' '_')
+            if [ ! -d "$md" ]; then echo "$m,NO_DIR,0" >> $OUT/summary.csv; continue; fi
+            before=$(find $md -name '*.ko' | wc -l)
+            make -j"$(nproc)" -C $KERNEL_SRC M=$md TOUCH_ROOT=$W/vendor/qcom/opensource/touch-drivers AUDIO_ROOT=$W/vendor/qcom/opensource/audio-kernel > $OUT/$name.log 2>&1
+            rc=$?
+            after=$(find $md -name '*.ko' | wc -l)
+            echo "$m,$rc,$after" >> $OUT/summary.csv
+            echo "---- $m rc=$rc ko=$after"
+          done
+          cat $OUT/summary.csv
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: modbuild-results
+          path: modresults/
+          retention-days: 30
