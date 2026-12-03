@@ -46,7 +46,7 @@ jobs:
           set +e
           W=$GITHUB_WORKSPACE/ws
           cd $W
-          timeout 5400 bazel --bazelrc=build/kernel/kleaf/bazelrc build //msm-kernel:pineapple_dist > $GITHUB_WORKSPACE/kleaf.log 2>&1
+          timeout 5400 bazel --bazelrc=build/kernel/kleaf/common.bazelrc build //msm-kernel:pineapple_dist > $GITHUB_WORKSPACE/kleaf.log 2>&1
           rc=$?
           echo "bazel rc=$rc"
           tail -60 $GITHUB_WORKSPACE/kleaf.log
