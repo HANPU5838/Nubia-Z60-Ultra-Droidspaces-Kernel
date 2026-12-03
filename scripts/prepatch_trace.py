@@ -23,7 +23,7 @@ def main():
             content = open(mk).read()
         except Exception:
             continue
-        if '-I$(src)' in content:
+        if '# auto: trace header include path' in content:
             continue
         with open(mk, 'a') as fh:
             fh.write("\n# auto: trace header include path\nccflags-y += -I$(src)\n")
@@ -39,7 +39,7 @@ def main():
         if not os.path.exists(mk):
             continue
         content = open(mk).read()
-        if flag in content:
+        if '# auto: explicit include' in content:
             continue
         with open(mk, 'a') as fh:
             fh.write(f"\n# auto: explicit include\nccflags-y += {flag}\n")
