@@ -31,8 +31,8 @@ jobs:
           set -e
           W=$GITHUB_WORKSPACE/w
           mkdir -p $W/out $W/results
-          git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/kernel
-          git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/sm8650-modules
+          git clone --depth 1 --single-branch -b cnb https://github.com/HANPU5838/kernel_nubia_sm8650.git $W/kernel || git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/kernel
+          git clone --depth 1 --single-branch -b bka https://github.com/HANPU5838/kernel_nubia_sm8650-modules.git $W/sm8650-modules || git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/sm8650-modules
           mkdir -p $W/kernel/vendor
           ln -sfn $W/sm8650-modules/qcom $W/kernel/vendor/qcom
       - name: Host compat + include patches
