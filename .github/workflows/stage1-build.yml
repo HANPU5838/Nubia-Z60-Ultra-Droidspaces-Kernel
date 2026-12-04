@@ -1,0 +1,144 @@
+name: stage1-build
+
+on:
+  push:
+    tags: [ 'stage1*' ]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+      - name: Deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev cpio lz4 zstd dwarves python3 kmod zip unzip xz-utils git
+      - name: Clang
+        run: |
+          mkdir -p $HOME/clang
+          for i in 1 2 3; do
+            curl -L --retry 5 --retry-delay 5 -o clang.tar.gz "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/android-14.0.0_r1/clang-r487747c.tar.gz" && break || sleep 10
+          done
+          tar xzf clang.tar.gz -C $HOME/clang
+          echo "LLVM_BIN=$HOME/clang/bin" >> $GITHUB_ENV
+      - name: Clone
+        run: |
+          set -e
+          W=$GITHUB_WORKSPACE/w
+          mkdir -p $W/out $W/results
+          git clone --depth 1 --single-branch -b cnb https://github.com/Evolution-X-Devices/kernel_nubia_sm8650.git $W/kernel
+          git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/sm8650-modules
+          mkdir -p $W/kernel/vendor
+          ln -sfn $W/sm8650-modules/qcom $W/kernel/vendor/qcom
+      - name: Host compat + proactive include patches
+        run: |
+          set -e
+          K=$GITHUB_WORKSPACE/w/kernel
+          sed -i "s|next_path = strchr(s, ':');|next_path = (char *)strchr(s, ':');|" $K/tools/lib/bpf/libbpf.c || true
+          sed -i 's|override CFLAGS += -Werror -Wall|override CFLAGS += -Wall|' $K/tools/lib/bpf/Makefile || true
+          python3 $GITHUB_WORKSPACE/scripts/prepatch_trace.py $K
+      - name: Configure
+        run: |
+          set -e
+          K=$GITHUB_WORKSPACE/w/kernel
+          cd $K
+          cp $GITHUB_WORKSPACE/evo/a17.config .config
+          echo -n "" > .scmversion
+          sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-gce0a3f083710"|' .config
+          sed -i 's|^CONFIG_LOCALVERSION_AUTO=.*|# CONFIG_LOCALVERSION_AUTO is not set|' .config
+          sed -i 's|^CONFIG_MODULE_SIG_PROTECT=.*|# CONFIG_MODULE_SIG_PROTECT is not set|' .config
+          export PATH="$LLVM_BIN:$PATH"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig
+      - name: Build Image
+        run: |
+          set +e
+          K=$GITHUB_WORKSPACE/w/kernel
+          cd $K
+          export PATH="$LLVM_BIN:$PATH"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= Image > $GITHUB_WORKSPACE/img.log 2>&1
+          echo "Image rc=$?"
+      - name: Modules loop
+        run: |
+          set +e
+          K=$GITHUB_WORKSPACE/w/kernel
+          cd $K
+          export PATH="$LLVM_BIN:$PATH"
+          for i in 1 2 3 4 5 6 7 8; do
+            make -k -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= modules > $GITHUB_WORKSPACE/mod_$i.log 2>&1
+            errs=$(grep -cE "fatal error|error:" $GITHUB_WORKSPACE/mod_$i.log)
+            echo "iter $i errors=$errs"
+            [ "$errs" = "0" ] && break
+            python3 $GITHUB_WORKSPACE/scripts/prepatch_trace.py $K > /dev/null
+            python3 $GITHUB_WORKSPACE/scripts/kbuild_autopatch.py $GITHUB_WORKSPACE/mod_$i.log $K
+            prc=$?
+            [ "$prc" != "0" ] && { echo "no more patches"; break; }
+          done
+          echo "=== Module.symvers ==="
+          ls -la Module.symvers 2>/dev/null
+          echo "=== ko count ==="
+          find . -name '*.ko' | wc -l
+      - name: Ext modules
+        run: |
+          set +e
+          W=$GITHUB_WORKSPACE/w
+          K=$W/kernel
+          export PATH="$LLVM_BIN:$PATH"
+          export ARCH=arm64 LLVM=1 LOCALVERSION= KERNEL_SRC=$K TOP=$W OUT_DIR=$W/out
+          export TARGET_BOARD_PLATFORM=pineapple BOARD_PLATFORM=pineapple
+          MODLIST="qcom/opensource/mmrm-driver qcom/opensource/mm-drivers/hw_fence qcom/opensource/mm-drivers/msm_ext_display qcom/opensource/mm-drivers/sync_fence qcom/opensource/securemsm-kernel qcom/opensource/audio-kernel qcom/opensource/synx-kernel qcom/opensource/camera-kernel qcom/opensource/datarmnet-ext/mem qcom/opensource/dataipa/drivers/platform/msm qcom/opensource/datarmnet/core qcom/opensource/datarmnet-ext/aps qcom/opensource/datarmnet-ext/offload qcom/opensource/datarmnet-ext/shs qcom/opensource/datarmnet-ext/perf qcom/opensource/datarmnet-ext/perf_tether qcom/opensource/datarmnet-ext/sch qcom/opensource/datarmnet-ext/wlan qcom/opensource/display-drivers/msm qcom/opensource/dsp-kernel qcom/opensource/eva-kernel qcom/opensource/video-driver qcom/opensource/graphics-kernel qcom/opensource/wlan/platform qcom/opensource/wlan/qcacld-3.0/.kiwi_v2 qcom/opensource/bt-kernel qcom/opensource/spu-kernel qcom/opensource/mm-sys-kernel/ubwcp"
+          # qcacld: disable IPA offload and its hardcoded symvers deps
+          sed -i 's/^\s*CONFIG_IPA_OUT_OF_TREE=y/CONFIG_IPA_OUT_OF_TREE=0/' $W/sm8650-modules/qcom/opensource/wlan/qcacld-3.0/Makefile
+          sed -i '/KBUILD_EXTRA_SYMBOLS=.*dataipa/d; /KBUILD_EXTRA_SYMBOLS+=.*platform/d' $W/sm8650-modules/qcom/opensource/wlan/qcacld-3.0/Makefile
+          grep -n 'IPA_OUT_OF_TREE\|KBUILD_EXTRA_SYMBOLS' $W/sm8650-modules/qcom/opensource/wlan/qcacld-3.0/Makefile | head -3
+          echo "module,rc,ko" > $W/results/summary.csv
+          for round in 1 2 3; do
+            echo "======== round $round ========"
+            for m in $MODLIST; do
+              md=$W/sm8650-modules/$m
+              rel=${m#qcom/}
+              name=$(echo $m | tr "/" "_")
+              [ -d "$md" ] || continue
+              SYMS=$(find $W/sm8650-modules $K/vendor/qcom -name "Module.symvers" 2>/dev/null | tr "\n" " ")
+              OLD_KCFLAGS="$KCFLAGS"
+              if [ "$m" = "qcom/opensource/wlan/qcacld-3.0/.kiwi_v2" ]; then
+                export KCFLAGS="-I$W/sm8650-modules/qcom/opensource/dataipa/drivers/platform/msm/include -I$W/sm8650-modules/qcom/opensource/dataipa/drivers/platform/msm/include/uapi"
+              fi
+              if [ "$m" = "qcom/opensource/wlan/qcacld-3.0/.kiwi_v2" ]; then
+                make -C $K M=vendor/qcom/opensource/wlan/qcacld-3.0/.kiwi_v2 modules                   WLAN_ROOT=$K/vendor/qcom/opensource/wlan/qcacld-3.0                   WLAN_PROFILE=kiwi_v2 DYNAMIC_SINGLE_CHIP=kiwi_v2                   MODNAME=qca_cld3_kiwi_v2 DEVNAME=kiwi_v2 WLAN_COMMON_ROOT=cmn                   CONFIG_ARCH_PINEAPPLE=y CONFIG_QCA_CLD_WLAN=m CONFIG_IPA_OUT_OF_TREE=0                   KBUILD_EXTRA_SYMBOLS="$SYMS" > $W/results/$name.log 2>&1
+              else
+                make -C $md M=vendor/qcom/$rel KBUILD_EXTRA_SYMBOLS="$SYMS" > $W/results/$name.log 2>&1
+              fi
+              rc=$?
+              export KCFLAGS="$OLD_KCFLAGS"
+              echo "$m,$rc,$(find -L $md -name "*.ko" | wc -l)" >> $W/results/round$round.csv
+            done
+            cp $W/results/round$round.csv $W/results/summary.csv
+          done
+      - name: Collect artifacts
+        run: |
+          set +e
+          W=$GITHUB_WORKSPACE/w
+          K=$W/kernel
+          OUT=$GITHUB_WORKSPACE/outpkg
+          mkdir -p $OUT/modules
+          cp arch/arm64/boot/Image $OUT/Image 2>/dev/null || cp $K/arch/arm64/boot/Image $OUT/Image
+          # collect all built .ko, keeping basenames
+          find $K -name '*.ko' -exec cp -f {} $OUT/modules/ \; 2>/dev/null
+          find -L $W/sm8650-modules -name '*.ko' -exec cp -f {} $OUT/modules/ \; 2>/dev/null
+          ls $OUT/modules | wc -l
+          ls $OUT/modules | sort > $OUT/modules.list
+          tar -czf $OUT/modules.tar.gz -C $OUT/modules .
+          du -sh $OUT/modules.tar.gz
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage1-package
+          path: |
+            outpkg/
+            w/results/
+          retention-days: 30
