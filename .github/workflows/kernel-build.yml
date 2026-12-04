@@ -1,13 +1,13 @@
-name: probe-autopatch
+name: kernel-build
 
 on:
   push:
-    tags: [ 'probe7*' ]
+    tags: [ 'kb*' ]
 
 jobs:
-  probe:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - name: Free disk
@@ -35,23 +35,31 @@ jobs:
           git clone --depth 1 --single-branch -b bka https://github.com/Evolution-X-Devices/kernel_nubia_sm8650-modules.git $W/sm8650-modules
           mkdir -p $W/kernel/vendor
           ln -sfn $W/sm8650-modules/qcom $W/kernel/vendor/qcom
-      - name: Host compat
-        run: |
-          K=$GITHUB_WORKSPACE/w/kernel
-          sed -i "s|next_path = strchr(s, ':');|next_path = (char *)strchr(s, ':');|" $K/tools/lib/bpf/libbpf.c || true
-          sed -i 's|override CFLAGS += -Werror -Wall|override CFLAGS += -Wall|' $K/tools/lib/bpf/Makefile || true
-      - name: Configure
+      - name: Host compat + include patches
         run: |
           set -e
           K=$GITHUB_WORKSPACE/w/kernel
+          sed -i "s|next_path = strchr(s, ':');|next_path = (char *)strchr(s, ':');|" $K/tools/lib/bpf/libbpf.c || true
+          sed -i 's|override CFLAGS += -Werror -Wall|override CFLAGS += -Wall|' $K/tools/lib/bpf/Makefile || true
+          python3 $GITHUB_WORKSPACE/scripts/prepatch_trace.py $K
+      - name: Configure
+        run: |
+          set -e
+          GROUP="${GITHUB_REF_NAME#grp}"
+          echo "GROUP=$GROUP"
+          K=$GITHUB_WORKSPACE/w/kernel
           cd $K
           cp $GITHUB_WORKSPACE/evo/a17.config .config
+          cat $GITHUB_WORKSPACE/evo/final3.config >> .config
+          if [ -f $GITHUB_WORKSPACE/evo/g$GROUP.config ]; then cat $GITHUB_WORKSPACE/evo/g$GROUP.config >> .config; fi
           echo -n "" > .scmversion
           sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-gce0a3f083710"|' .config
           sed -i 's|^CONFIG_LOCALVERSION_AUTO=.*|# CONFIG_LOCALVERSION_AUTO is not set|' .config
           sed -i 's|^CONFIG_MODULE_SIG_PROTECT=.*|# CONFIG_MODULE_SIG_PROTECT is not set|' .config
           export PATH="$LLVM_BIN:$PATH"
           make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig
+          echo "=== VERIFY ==="
+          for c in SYSVIPC NF_TABLES IP_VS CFS_BANDWIDTH CGROUP_PIDS CGROUP_DEVICE USER_NS PID_NS DEVTMPFS HZ_300; do grep -E "^CONFIG_$c=" .config || echo "OFF $c"; done
       - name: Build Image
         run: |
           set +e
@@ -60,26 +68,25 @@ jobs:
           export PATH="$LLVM_BIN:$PATH"
           make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= Image > $GITHUB_WORKSPACE/img.log 2>&1
           echo "Image rc=$?"
-      - name: Auto-patch + build modules loop
+      - name: Modules loop
         run: |
           set +e
           K=$GITHUB_WORKSPACE/w/kernel
           cd $K
           export PATH="$LLVM_BIN:$PATH"
-          for i in 1 2 3 4 5 6; do
-            echo "===== iteration $i ====="
+          for i in 1 2 3 4 5 6 7 8; do
             make -k -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= modules > $GITHUB_WORKSPACE/mod_$i.log 2>&1
-            rc=$?
             errs=$(grep -cE "fatal error|error:" $GITHUB_WORKSPACE/mod_$i.log)
-            echo "iter $i rc=$rc errors=$errs"
-            [ "$errs" = "0" ] && { echo "SUCCESS at iter $i"; break; }
+            echo "iter $i errors=$errs"
+            [ "$errs" = "0" ] && break
+            python3 $GITHUB_WORKSPACE/scripts/prepatch_trace.py $K > /dev/null
             python3 $GITHUB_WORKSPACE/scripts/kbuild_autopatch.py $GITHUB_WORKSPACE/mod_$i.log $K
             prc=$?
-            [ "$prc" != "0" ] && { echo "nothing to patch, stopping"; break; }
+            [ "$prc" != "0" ] && { echo "no more patches"; break; }
           done
-          ls -la Module.symvers 2>/dev/null
-          find . -name '*.ko' | wc -l
-      - name: Build ext modules
+          echo "=== symvers ==="; ls -la Module.symvers 2>/dev/null
+          echo "=== ko count ==="; find . -name '*.ko' | wc -l
+      - name: Ext modules
         run: |
           set +e
           W=$GITHUB_WORKSPACE/w
@@ -87,26 +94,50 @@ jobs:
           export PATH="$LLVM_BIN:$PATH"
           export ARCH=arm64 LLVM=1 LOCALVERSION= KERNEL_SRC=$K TOP=$W OUT_DIR=$W/out
           export TARGET_BOARD_PLATFORM=pineapple BOARD_PLATFORM=pineapple
-          export KBUILD_EXTRA_SYMBOLS="$K/Module.symvers"
           MODLIST="qcom/opensource/mmrm-driver qcom/opensource/mm-drivers/hw_fence qcom/opensource/mm-drivers/msm_ext_display qcom/opensource/mm-drivers/sync_fence qcom/opensource/securemsm-kernel qcom/opensource/audio-kernel qcom/opensource/synx-kernel qcom/opensource/camera-kernel qcom/opensource/datarmnet-ext/mem qcom/opensource/dataipa/drivers/platform/msm qcom/opensource/datarmnet/core qcom/opensource/datarmnet-ext/aps qcom/opensource/datarmnet-ext/offload qcom/opensource/datarmnet-ext/shs qcom/opensource/datarmnet-ext/perf qcom/opensource/datarmnet-ext/perf_tether qcom/opensource/datarmnet-ext/sch qcom/opensource/datarmnet-ext/wlan qcom/opensource/display-drivers/msm qcom/opensource/dsp-kernel qcom/opensource/eva-kernel qcom/opensource/video-driver qcom/opensource/graphics-kernel qcom/opensource/wlan/platform qcom/opensource/wlan/qcacld-3.0/.kiwi_v2 qcom/opensource/bt-kernel qcom/opensource/spu-kernel qcom/opensource/mm-sys-kernel/ubwcp"
+          sed -i 's/^\s*CONFIG_IPA_OUT_OF_TREE=y/CONFIG_IPA_OUT_OF_TREE=0/' $W/sm8650-modules/qcom/opensource/wlan/qcacld-3.0/Makefile
+          sed -i '/KBUILD_EXTRA_SYMBOLS=.*dataipa/d; /KBUILD_EXTRA_SYMBOLS+=.*platform/d' $W/sm8650-modules/qcom/opensource/wlan/qcacld-3.0/Makefile
           echo "module,rc,ko" > $W/results/summary.csv
-          for m in $MODLIST; do
-            md=$W/sm8650-modules/$m
-            rel=${m#qcom/}
-            name=$(echo $m | tr '/' '_')
-            [ -d "$md" ] || { echo "$m,NO_DIR,0" >> $W/results/summary.csv; continue; }
-            make -C $md M=vendor/qcom/$rel > $W/results/$name.log 2>&1
-            rc=$?
-            ko=$(find $md -name '*.ko' | wc -l)
-            echo "$m,$rc,$ko" >> $W/results/summary.csv
+          for round in 1 2 3; do
+            echo "======== round $round ========"
+            for m in $MODLIST; do
+              md=$W/sm8650-modules/$m
+              rel=${m#qcom/}
+              name=$(echo $m | tr '/' '_')
+              [ -d "$md" ] || continue
+              SYMS=$(find $W/sm8650-modules $K/vendor/qcom -name 'Module.symvers' 2>/dev/null | tr '\n' ' ')
+              OLD_KCFLAGS="$KCFLAGS"
+              if [ "$m" = "qcom/opensource/wlan/qcacld-3.0/.kiwi_v2" ]; then
+                export KCFLAGS="-I$W/sm8650-modules/qcom/opensource/dataipa/drivers/platform/msm/include -I$W/sm8650-modules/qcom/opensource/dataipa/drivers/platform/msm/include/uapi"
+                make -C $K M=vendor/qcom/opensource/wlan/qcacld-3.0/.kiwi_v2 modules WLAN_ROOT=$K/vendor/qcom/opensource/wlan/qcacld-3.0 WLAN_PROFILE=kiwi_v2 DYNAMIC_SINGLE_CHIP=kiwi_v2 MODNAME=qca_cld3_kiwi_v2 DEVNAME=kiwi_v2 WLAN_COMMON_ROOT=cmn CONFIG_ARCH_PINEAPPLE=y CONFIG_QCA_CLD_WLAN=m CONFIG_IPA_OUT_OF_TREE=0 KBUILD_EXTRA_SYMBOLS="$SYMS" > $W/results/$name.log 2>&1
+              else
+                make -C $md M=vendor/qcom/$rel KBUILD_EXTRA_SYMBOLS="$SYMS" > $W/results/$name.log 2>&1
+              fi
+              rc=$?
+              export KCFLAGS="$OLD_KCFLAGS"
+              echo "$m,$rc,$(find -L $md -name '*.ko' | wc -l)" >> $W/results/round$round.csv
+            done
+            cp $W/results/round$round.csv $W/results/summary.csv
           done
-          cat $W/results/summary.csv
+      - name: Collect artifacts
+        run: |
+          set +e
+          W=$GITHUB_WORKSPACE/w
+          K=$W/kernel
+          OUT=$GITHUB_WORKSPACE/outpkg
+          mkdir -p $OUT/modules
+          cp $K/arch/arm64/boot/Image $OUT/Image
+          find $K -name '*.ko' -exec cp -f {} $OUT/modules/ \;
+          find -L $W/sm8650-modules -name '*.ko' -exec cp -f {} $OUT/modules/ \;
+          echo "modules: $(ls $OUT/modules | wc -l)"
+          ls $OUT/modules | sort > $OUT/modules.list
+          tar -czf $OUT/modules.tar.gz -C $OUT/modules .
+          du -sh $OUT/modules.tar.gz
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: probe7-results
+          name: kernel-build
           path: |
+            outpkg/
             w/results/
-            img.log
-            mod_*.log
-          retention-days: 30
+          retention-days: 14
