@@ -45,7 +45,7 @@ jobs:
       - name: Configure
         run: |
           set -e
-          GROUP="${GITHUB_REF_NAME#grp}"
+          GROUP="${GITHUB_REF_NAME#kb}"
           echo "GROUP=$GROUP"
           K=$GITHUB_WORKSPACE/w/kernel
           cd $K
