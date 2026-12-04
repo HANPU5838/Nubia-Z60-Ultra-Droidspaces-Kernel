@@ -2,7 +2,7 @@ name: perfect-build
 
 on:
   push:
-    tags: [ 'perfect*' ]
+    tags: [ 'perfect3*' ]
 
 jobs:
   probe:
@@ -56,6 +56,11 @@ jobs:
           sed -i 's|^CONFIG_MODULE_SIG_PROTECT=.*|# CONFIG_MODULE_SIG_PROTECT is not set|' .config
           export PATH="$LLVM_BIN:$PATH"
           make -j"$(nproc)" ARCH=arm64 LLVM=1 LOCALVERSION= olddefconfig
+
+          echo "===== CONFIG VERIFY ====="
+          for c in NF_TABLES IP_VS SYSVIPC CFS_BANDWIDTH CGROUP_PIDS CGROUP_DEVICE USER_NS PID_NS DEVTMPFS USB_CONFIGFS_F_HID USB_RAW_GADGET BT_HCIVHCI BT_BNEP R8188EU ATH9K_HTC RTL8XXXU RTL8187 RT2800USB CARL9170 P54_USB MWIFIEX_USB ZD1211RW MAC80211 CFG80211 WLAN_VENDOR_ATH WLAN_VENDOR_REALTEK; do
+            grep -E "^CONFIG_$c=" .config || echo "MISSING CONFIG_$c"
+          done
       - name: Build Image
         run: |
           set +e
