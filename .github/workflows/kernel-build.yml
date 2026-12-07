@@ -50,7 +50,7 @@ jobs:
           K=$GITHUB_WORKSPACE/w/kernel
           cd $K
           cp $GITHUB_WORKSPACE/evo/a17.config .config
-          cat $GITHUB_WORKSPACE/evo/final3.config >> .config
+          if [ "$GROUP" != "0" ]; then cat $GITHUB_WORKSPACE/evo/final3.config >> .config; fi
           if [ -f $GITHUB_WORKSPACE/evo/g$GROUP.config ]; then cat $GITHUB_WORKSPACE/evo/g$GROUP.config >> .config; fi
           echo -n "" > .scmversion
           sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-gce0a3f083710"|' .config
