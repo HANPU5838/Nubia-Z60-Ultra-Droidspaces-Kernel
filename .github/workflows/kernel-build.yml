@@ -45,47 +45,7 @@ jobs:
       - name: Apply SYSVIPC kABI patch
         run: |
           set -e
-          K=$GITHUB_WORKSPACE/w/kernel
-          cd $K
-          python3 - <<'PY'
-          import re
-          p = 'include/linux/sched.h'
-          s = open(p).read()
-          s2 = re.sub(r'#ifdef CONFIG_SYSVIPC
-	struct sysv_sem\s+sysvsem;
-	struct sysv_shm\s+sysvshm;
-#endif
-', '', s)
-          assert s2 != s, 'sysvipc block not found'
-          old = '	ANDROID_KABI_RESERVE(4);
-	ANDROID_KABI_RESERVE(5);
-	ANDROID_KABI_RESERVE(6);
-'
-          new = ('	ANDROID_KABI_USE(4, struct sysv_sem sysvsem);
-'
-                 '#ifdef __GENKSYMS__
-'
-                 '	u64 android_kabi_reserved5;
-'
-                 '	u64 android_kabi_reserved6;
-'
-                 '#else
-'
-                 '	union {
-'
-                 '		struct sysv_shm sysvshm;
-'
-                 '		struct { u64 android_kabi_reserved5; u64 android_kabi_reserved6; };
-'
-                 '	};
-'
-                 '#endif
-')
-          assert old in s2, 'reserve 4-6 not found'
-          s2 = s2.replace(old, new)
-          open(p, 'w').write(s2)
-          print('SYSVIPC kABI patch applied (sysvsem in reserve 4, sysvshm in 5+6)')
-          PY
+          python3 $GITHUB_WORKSPACE/scripts/kabi_patch.py $GITHUB_WORKSPACE/w/kernel
       - name: Configure
         run: |
           set -e
